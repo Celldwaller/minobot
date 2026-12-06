@@ -31,7 +31,8 @@ import java.io.IOException;
 /**
  * A character on a tile of their own, so a row can be picked up by eye before it is by hand: the grip it
  * is dragged by, its rank in the cycle, its class icon, its name, the class it is pinned to, whether it is
- * the main character, and whether its window is open right now.
+ * the main character, and whether its window is open right now. The crown offered to a character who is
+ * not the main shows only on the row under the pointer.
  *
  * <p><strong>A character on screen wears the ember down its left edge; one who is not, does not.</strong>
  * That stripe is the row's whole state, said before anything is read — the fill, the name, the icon and
@@ -65,7 +66,7 @@ public final class CharacterRow extends DefaultListCellRenderer {
      */
     private static final int CROWN_SOURCE = 64;
 
-    /** How much of the crown a connected character who is not the main keeps: the place to click, no more. */
+    /** How much of the crown a connected character who is not the main shows while the pointer is on their row. */
     private static final float GHOST_CROWN = 0.2f;
 
     /** The crown, or {@code null} when there is no {@code crown.png}: no row then wears one. */
@@ -94,13 +95,26 @@ public final class CharacterRow extends DefaultListCellRenderer {
     /** Whether their game window is open: the stripe, the shade of everything, and the dot all read it. */
     private boolean connected = true;
 
-    /** Whether they are the main character: the crown is drawn whole instead of faintly. */
-    private boolean main;
+    /** How much of the crown this stamp draws, worked out from the row's entry and the pointer at each row. */
+    private float crown;
+
+    /** The row under the pointer, {@code -1} for none; the stamp is shared by every row, so an index is kept. */
+    private int hoveredIndex = -1;
 
     public CharacterRow(Scale scale, Words words, ClassIcons classIcons) {
         this.scale = scale;
         this.words = words;
         this.classIcons = classIcons;
+    }
+
+    /** How much of the crown the row last stamped draws — for the tests, which cannot see the paint. */
+    float crown() {
+        return crown;
+    }
+
+    /** Told by the table which row the pointer is on; the table repaints the rows involved. */
+    void hover(int index) {
+        hoveredIndex = index;
     }
 
     @Override
@@ -111,7 +125,7 @@ public final class CharacterRow extends DefaultListCellRenderer {
         final var entry = (CharacterEntry) value;
         character = entry.character();
         connected = entry.connected();
-        main = entry.main();
+        crown = crownOpacity(entry, position == hoveredIndex);
         // The number is the row's rank read off the panel — 01 at the top — and no more: it is a
         // mirror of the order, not a name, so a drag that reorders the list renumbers it for free. Two
         // digits so eight rows make one column rather than a ragged edge.
@@ -251,23 +265,24 @@ public final class CharacterRow extends DefaultListCellRenderer {
     }
 
     /**
-     * The crown: whole on the main character, faint on every other connected one — where a click makes
-     * it the main — and absent from a row that is not on screen, which cannot be.
+     * The crown: whole on the main character, faint on another connected one only while the pointer is on
+     * their row — where a click makes it the main — and absent from a row that is not on screen, which
+     * cannot be.
      */
     private void paintCrown(Graphics2D canvas, RowColumns columns) {
-        if (CROWN_IMAGE == null || !connected) {
+        if (CROWN_IMAGE == null || crown == 0f) {
             return;
         }
 
         final var size = scale.px(CROWN);
-        final var crown = (Graphics2D) canvas.create();
-        crown.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
-        if (!main) {
-            crown.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, GHOST_CROWN));
+        final var painter = (Graphics2D) canvas.create();
+        painter.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+        if (crown < 1f) {
+            painter.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, crown));
         }
-        crown.drawImage(CROWN_IMAGE, columns.crownX + (columns.crownWidth - size) / 2,
+        painter.drawImage(CROWN_IMAGE, columns.crownX + (columns.crownWidth - size) / 2,
                 (getHeight() - size) / 2, size, size, null);
-        crown.dispose();
+        painter.dispose();
     }
 
     /**
@@ -288,6 +303,17 @@ public final class CharacterRow extends DefaultListCellRenderer {
         final var size = scale.px(FORGET_SIZE);
         Draw.cross(canvas, columns.statusX + (columns.statusWidth - size) / 2,
                 (getHeight() - size) / 2, size, Theme.GHOST, Math.max(1, scale.px(2)));
+    }
+
+    /**
+     * How much of the crown a row shows: all of it on the main, {@link #GHOST_CROWN} of it on a connected
+     * character under the pointer, none anywhere else — the login placeholder has no character to crown.
+     */
+    static float crownOpacity(CharacterEntry entry, boolean hovered) {
+        if (entry.character().name().equals(OverlayContent.LOGGING_IN) || !entry.connected()) {
+            return 0f;
+        }
+        return entry.main() ? 1f : hovered ? GHOST_CROWN : 0f;
     }
 
     /** Read once, off the classpath like the logo; absent or unreadable, no row wears a crown. */

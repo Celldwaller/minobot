@@ -56,8 +56,9 @@ public final class CharacterList {
      */
     public JComponent build(Scale scale, Words words, int innerWidth) {
         this.scale = scale;
+        final var row = new CharacterRow(scale, words, classIcons);
         table = new SmartTable<>(model, scale, innerWidth, ROW_HEIGHT,
-                new CharacterRow(scale, words, classIcons), this::reorder, this::onRowClick);
+                row, this::reorder, this::onRowClick, row::hover);
         return table;
     }
 
@@ -101,9 +102,9 @@ public final class CharacterList {
      * is the only cell that can <em>remove</em> the row under the pointer, and a second click there must
      * not be taken for a double-click on whichever row moved up into its place.
      *
-     * <p>The <strong>crown</strong> cell ends the routing too: a click on a connected row's faint crown
-     * crowns it for good — the main by fallback included — and one on a row that is not on screen does
-     * nothing; neither opens the picker, double-clicked or not.
+     * <p>The <strong>crown</strong> cell ends the routing too. A click on a connected row's crown cell,
+     * where the faint crown is offered on hover, crowns it for good — the main by fallback included.
+     * One on a row that is not on screen does nothing; neither opens the picker, double-clicked or not.
      *
      * <p>Everywhere else, a click asks for the picker — on the <strong>class</strong> cell, which says
      * {@code Pick a class} until one is chosen, or <strong>anywhere on the row twice</strong>. The
