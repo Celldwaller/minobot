@@ -105,7 +105,8 @@
                 <artifactId>maven-surefire-plugin</artifactId>
                 <version>3.5.3</version>
                 <configuration>
-                    <argLine>${native.access.arg}</argLine>
+                    <!-- Headless, so a test that needs a screen fails here rather than on a runner without one. -->
+                    <argLine>${native.access.arg} -Djava.awt.headless=true</argLine>
                 </configuration>
             </plugin>
 
