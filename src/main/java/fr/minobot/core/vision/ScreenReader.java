@@ -26,13 +26,8 @@ public interface ScreenReader {
      * so the same request asked again once answered is a new one.
      */
     static ScreenReader requests(RequestDialog dialog, Requests requests) {
-        return (window, frame, seenAt) -> {
-            if (dialog.noBox(frame)) {
-                requests.cleared(window);
-            } else {
-                dialog.request(frame).ifPresent(request -> requests.report(window, request, seenAt));
-            }
-        };
+        return (window, frame, seenAt) -> dialog.read(frame, () -> requests.cleared(window),
+                request -> requests.report(window, request, seenAt));
     }
 
     /**

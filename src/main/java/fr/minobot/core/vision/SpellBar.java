@@ -4,6 +4,7 @@ import fr.minobot.win32.Frame;
 import fr.minobot.win32.Point;
 import fr.minobot.win32.Rect;
 
+import java.util.Optional;
 import java.util.OptionalInt;
 
 /**
@@ -12,9 +13,9 @@ import java.util.OptionalInt;
  * <p>The slots are numbered once for all: {@value #WEAPON} is the weapon's, left of the main bar; 1 to 7
  * the main bar's top row and 8 to 14 its bottom row, left to right. From 15 come the extra slots, which
  * the {@link Hud} lays out its own way: as a column of eight at the left edge of the game, top to bottom
- * (15 to 22), or in the 16:9 display as a grid of sixteen under the map, row by row (15 to 30) — its first
+ * (15 to 22), or in the 16:9 display as a grid of sixteen under the map, row by row (15 to 30) â its first
  * two rows the same eight spells as the column, in the same order, so a layout learned in one holds in the
- * other. The 16:9 display may keep the column, a pixel or two off the classic one. They are where the game draws them, whatever is in them — a player's bar is theirs to fill,
+ * other. The 16:9 display may keep the column, a pixel or two off the classic one. They are where the game draws them, whatever is in them â a player's bar is theirs to fill,
  * not ours to read.
  *
  * <p>The bar is not always there to be marked. Hovering a fighter replaces it with that fighter's sheet,
@@ -54,7 +55,7 @@ public final class SpellBar {
     private static final Bar WIDE_COLUMN = new Bar(WIDE.weaponTop(), WIDE.mainTop(), WIDE.mainPitchY(),
             new Extra(2.5, 193.3, 1, 8, 28.02, SIDE));
 
-    /** The bar's background, between its slots — where a fighter's sheet shows its own beige. */
+    /** The bar's background, between its slots â where a fighter's sheet shows its own beige. */
     private static final int BACKGROUND = 0xB8B18F;
 
     /** The gaps checked: right of the first six slots of the top row, half way down it, in either layout. */
@@ -67,12 +68,6 @@ public final class SpellBar {
     private static final double TAB_X = 720.3;
     private static final double TAB_Y = 483.3;
 
-    /** The part of the stage read: the main bar's top row and the tab, edges included. */
-    private static final double READ_LEFT = MAIN_LEFT;
-    private static final double READ_RIGHT = TAB_X + 1;
-    private static final double READ_TOP = TAB_Y;
-    private static final double READ_BOTTOM = CLASSIC.mainTop() + SIDE;
-
     private SpellBar() {
     }
 
@@ -81,23 +76,40 @@ public final class SpellBar {
         return FIRST_EXTRA + bar(hud).extra().count();
     }
 
-    /** Whether the frame shows the spell bar, with its spells: no fighter's sheet over it, no items. */
+    /**
+     * Whether the frame shows the spell bar, with its spells: no fighter's sheet over it, no items.
+     *
+     * <p>The tab's pixel, then the one-pixel row through the gaps — not the block between them: each
+     * region is a copy off the GPU into memory, and the block is some 140 KB at every look.
+     */
     public static boolean isUp(Frame frame) {
         final var stage = GameStage.of(frame);
-        return Region.of(frame, stage.x(READ_LEFT), stage.y(READ_TOP), stage.x(READ_RIGHT), stage.y(READ_BOTTOM))
-                .filter(bar -> bar.is(stage.x(TAB_X), stage.y(TAB_Y), TAB_LIT))
-                .filter(bar -> gapsShow(bar, stage))
+        final var tabX = stage.x(TAB_X);
+        final var tabY = stage.y(TAB_Y);
+        return Region.of(frame, tabX, tabY, tabX + 1, tabY + 1)
+                .filter(tab -> tab.is(tabX, tabY, TAB_LIT))
+                .flatMap(_ -> gapRow(frame, stage))
+                .filter(row -> gapsShow(row, stage))
                 .isPresent();
     }
 
-    private static boolean gapsShow(Region bar, GameStage stage) {
+    private static Optional<Region> gapRow(Frame frame, GameStage stage) {
+        final var y = stage.y(GAP_ROW);
+        return Region.of(frame, stage.x(gapX(0)), y, stage.x(gapX(GAPS - 1)) + 1, y + 1);
+    }
+
+    private static boolean gapsShow(Region row, GameStage stage) {
         final var y = stage.y(GAP_ROW);
         for (var gap = 0; gap < GAPS; gap++) {
-            if (!bar.is(stage.x(MAIN_LEFT + gap * MAIN_PITCH_X + GAP_OFFSET), y, BACKGROUND)) {
+            if (!row.is(stage.x(gapX(gap)), y, BACKGROUND)) {
                 return false;
             }
         }
         return true;
+    }
+
+    private static double gapX(int gap) {
+        return MAIN_LEFT + gap * MAIN_PITCH_X + GAP_OFFSET;
     }
 
     /**

@@ -1,11 +1,13 @@
 package fr.minobot.core.vision;
 
 import fr.minobot.win32.Capture;
+import fr.minobot.win32.Rect;
 import fr.minobot.win32.TextReader;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 
@@ -26,13 +28,17 @@ class ChatLogTest {
     private final List<Capture> read = new ArrayList<>();
     private final TextReader reader = image -> {
         read.add(image);
+        return ocr(image);
+    };
+
+    private static Optional<String> ocr(Capture image) {
         for (var x = 0; x < image.width(); x++) {
             if (image.rgb(x, image.height() / 2) == INK) {
                 return Optional.of(" line " + (x - 20) / 10 + " ");
             }
         }
         return Optional.of("");
-    };
+    }
 
     /** A chat, its lines oldest first: {@code n} is the line's ink offset, a negative one a blank line. */
     private static Capture chat(int... lines) {
@@ -93,6 +99,119 @@ class ChatLogTest {
             assertThat(region.top()).isEqualTo(1120);
             assertThat(region.bottom()).isEqualTo(1306);
         });
+    }
+
+    /** Where the classic chat's line {@code index} (oldest first, of six) is cut, right and bottom exclusive. */
+    private static Rect classicLine(int index) {
+        final var stage = GameStage.of(2560, 1369);
+        final var pane = ChatLog.CLASSIC;
+        final var fromBottom = pane.lines() - 1 - index;
+        return new Rect(stage.x(pane.left()), stage.y(pane.bottom() - (fromBottom + 1) * pane.pitch()),
+                stage.x(pane.right()), stage.y(pane.bottom() - fromBottom * pane.pitch()));
+    }
+
+    /** How many times the OCR was handed a line that reads {@code "line n"}. */
+    private long readsOf(int n) {
+        return read.stream().filter(image -> ocr(image).orElseThrow().strip().equals("line " + n)).count();
+    }
+
+    @Test
+    @DisplayName("a line that differs by one pixel on any of its edges is another line, read again")
+    void tellsLinesApartToTheirEdges() {
+        final var line = classicLine(5);
+        final var edges = new int[][]{
+                {line.left(), line.top() + line.height() / 2},
+                {line.right() - 1, line.top() + line.height() / 2},
+                {line.left() + line.width() / 2, line.top()},
+                {line.left() + line.width() / 2, line.bottom() - 1}};
+        for (final var edge : edges) {
+            read.clear();
+            final var chat = new ChatLog(reader);
+            final var changed = chat(1, 2, 3, 4, 5, 6);
+            paint(changed, edge[0], edge[1], edge[0] + 1, edge[1] + 1, 0x7F3F1F);
+
+            chat.lines(chat(1, 2, 3, 4, 5, 6));
+            assertThat(chat.lines(changed)).as("(%d, %d)", edge[0], edge[1])
+                    .contains(List.of("line 1", "line 2", "line 3", "line 4", "line 5", "line 6"));
+            assertThat(read).as("(%d, %d)", edge[0], edge[1]).hasSize(7);
+        }
+    }
+
+    @Test
+    @DisplayName("a pixel just under the last line, in the box but in no line, reads no line again")
+    void endsALineAtItsBottomEdge() {
+        final var line = classicLine(5);
+        final var chat = new ChatLog(reader);
+        final var changed = chat(1, 2, 3, 4, 5, 6);
+        final var x = line.left() + line.width() / 3;
+        paint(changed, x, line.bottom(), x + 1, line.bottom() + 1, 0x7F3F1F);
+
+        chat.lines(chat(1, 2, 3, 4, 5, 6));
+        assertThat(chat.lines(changed))
+                .contains(List.of("line 1", "line 2", "line 3", "line 4", "line 5", "line 6"));
+        assertThat(read).hasSize(6);
+    }
+
+    @Test
+    @DisplayName("a line is forgotten once forty others were read after it")
+    void forgetsTheLeastRecentlyRead() {
+        final var chat = new ChatLog(reader);
+
+        chat.lines(chat(1, 2, 3, 4, 5, 6));
+        for (var first = 7; first <= 31; first += 6) {
+            chat.lines(chat(first, first + 1, first + 2, first + 3, first + 4, first + 5));
+        }
+        chat.lines(chat(36, 37, 38, 39, 40, 41));
+        assertThat(readsOf(1)).as("read once, before lines 2 to 41").isEqualTo(1);
+
+        chat.lines(chat(1, 37, 38, 39, 40, 41));
+        assertThat(readsOf(1)).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("a line is remembered while thirty-nine others were read after it")
+    void remembersUpToTheLastRead() {
+        final var chat = new ChatLog(reader);
+
+        chat.lines(chat(1, 2, 3, 4, 5, 6));
+        for (var first = 7; first <= 31; first += 6) {
+            chat.lines(chat(first, first + 1, first + 2, first + 3, first + 4, first + 5));
+        }
+        chat.lines(chat(35, 36, 37, 38, 39, 40));
+
+        chat.lines(chat(1, 36, 37, 38, 39, 40));
+        assertThat(readsOf(1)).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("a line seen again is remembered anew, however many others were read since it was first")
+    void remembersALineSeenAgain() {
+        final var chat = new ChatLog(reader);
+
+        chat.lines(chat(1, 2, 3, 4, 5, 6));
+        for (var first = 7; first <= 31; first += 6) {
+            chat.lines(chat(first, first + 1, first + 2, first + 3, first + 4, first + 5));
+        }
+        chat.lines(chat(1, 37, 38, 39, 40, 41));
+        chat.lines(chat(42, 43, 44, 45, 46, 47));
+        chat.lines(chat(1, 42, 43, 44, 45, 46));
+
+        assertThat(readsOf(1)).isEqualTo(1);
+        chat.lines(chat(2, 42, 43, 44, 45, 46));
+        assertThat(readsOf(2)).as("not seen again, forgotten").isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("a line remembered keeps its own pixels: the frame's may be written over once read")
+    void keepsItsOwnPixels() {
+        final var chat = new ChatLog(reader);
+        final var frame = RecordingFrame.of(chat(1, 2, 3, 4, 5, 6));
+        chat.lines(frame);
+        frame.handedOut.forEach(region -> Arrays.fill(region.pixels(), 0));
+
+        assertThat(chat.lines(chat(1, 2, 3, 4, 5, 6)))
+                .contains(List.of("line 1", "line 2", "line 3", "line 4", "line 5", "line 6"));
+        assertThat(read).hasSize(6);
     }
 
     @Test

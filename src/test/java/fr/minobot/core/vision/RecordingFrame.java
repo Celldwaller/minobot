@@ -17,6 +17,11 @@ final class RecordingFrame implements Frame {
     private final Capture shown;
     private final boolean readable;
     final List<Rect> regions = new ArrayList<>();
+    /**
+     * The regions handed out, in order — for a test to write over once read: what a reader keeps must own
+     * its pixels, for a view into a region would keep the whole capture it was cut from alive.
+     */
+    final List<Capture> handedOut = new ArrayList<>();
 
     private RecordingFrame(Capture shown, boolean readable) {
         this.shown = shown;
@@ -44,6 +49,8 @@ final class RecordingFrame implements Frame {
     @Override
     public Optional<Capture> region(int left, int top, int right, int bottom) {
         regions.add(new Rect(left, top, right, bottom));
-        return readable ? shown.region(left, top, right, bottom) : Optional.empty();
+        final var region = readable ? shown.region(left, top, right, bottom) : Optional.<Capture>empty();
+        region.ifPresent(handedOut::add);
+        return region;
     }
 }

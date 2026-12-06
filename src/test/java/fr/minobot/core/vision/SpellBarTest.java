@@ -130,11 +130,49 @@ class SpellBarTest {
     }
 
     @Test
-    @DisplayName("of a frame, one region is read")
-    void readsOneRegion() {
+    @DisplayName("a gap of another colour is no bar, the first of the six or the last")
+    void wantsEveryGap() {
+        for (final var gap : new int[]{0, 5}) {
+            final var covered = bar();
+            paint(covered, 1642 + 69 * gap + 63, 1185, 1642 + 69 * (gap + 1), 1265, ICON);
+
+            assertThat(SpellBar.isUp(covered)).as("gap %d", gap).isFalse();
+        }
+    }
+
+    @Test
+    @DisplayName("of a frame with the bar up, the tab's pixel, then the gaps' row, and nothing more are read")
+    void readsTheTabThenTheGaps() {
         final var frame = RecordingFrame.of(bar());
 
         assertThat(SpellBar.isUp(frame)).isTrue();
-        assertThat(frame.regions).hasSize(1);
+        assertThat(frame.regions).hasSize(2);
+        assertThat(frame.regions.getFirst()).as("the tab").satisfies(tab -> {
+            assertThat(tab.width()).isEqualTo(1);
+            assertThat(tab.height()).isEqualTo(1);
+        });
+        assertThat(frame.regions.getLast().height()).as("the gaps' row").isEqualTo(1);
+        assertThat(frame.regions.stream().mapToInt(region -> region.width() * region.height()).sum())
+                .as("a row, not the bar").isLessThan(1000);
+    }
+
+    @Test
+    @DisplayName("of a frame with the items tab lit, the tab's pixel alone is read")
+    void readsTheTabAloneWhenItIsNotLit() {
+        final var items = bar();
+        paint(items, 2130, 1185, 2170, 1265, 0x494236);
+        final var frame = RecordingFrame.of(items);
+
+        assertThat(SpellBar.isUp(frame)).isFalse();
+        assertThat(frame.regions).singleElement().satisfies(tab -> {
+            assertThat(tab.width()).isEqualTo(1);
+            assertThat(tab.height()).isEqualTo(1);
+        });
+    }
+
+    @Test
+    @DisplayName("a frame that cannot be read shows no bar")
+    void anUnreadableFrameIsNoBar() {
+        assertThat(SpellBar.isUp(RecordingFrame.unreadable(bar()))).isFalse();
     }
 }

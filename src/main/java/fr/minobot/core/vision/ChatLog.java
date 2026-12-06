@@ -95,9 +95,9 @@ public final class ChatLog {
     private Optional<List<String>> read(Region box, GameStage stage, Pane pane, int background) {
         final var lines = new ArrayList<String>(pane.lines());
         for (var index = pane.lines() - 1; index >= 0; index--) {
-            final var pixels = box.crop(stage.x(pane.left()), stage.y(pane.bottom() - (index + 1) * pane.pitch()),
+            final var line = Line.in(box, stage.x(pane.left()), stage.y(pane.bottom() - (index + 1) * pane.pitch()),
                     stage.x(pane.right()), stage.y(pane.bottom() - index * pane.pitch()));
-            final var text = text(pixels, background);
+            final var text = text(line, background);
             if (text.isEmpty()) {
                 return Optional.empty();
             }
@@ -106,8 +106,7 @@ public final class ChatLog {
         return Optional.of(lines);
     }
 
-    private Optional<String> text(Capture pixels, int background) {
-        final var line = new Line(pixels);
+    private Optional<String> text(Line line, int background) {
         final var known = read.get(line);
         if (known != null) {
             return Optional.of(known);
@@ -115,8 +114,10 @@ public final class ChatLog {
         if (line.isBlank(background)) {
             return Optional.of("");
         }
+        final var pixels = line.cut();
+        final var key = line.owning(pixels);
         final var text = reader.read(pixels.padded(MARGIN, background)).map(String::strip);
-        text.ifPresent(it -> read.put(line, it));
+        text.ifPresent(it -> read.put(key, it));
         return text;
     }
 
@@ -156,17 +157,57 @@ public final class ChatLog {
         }
     }
 
-    /** A line's pixels, compared whole: a {@link Capture} is compared by identity. */
-    private record Line(int width, int[] pixels, int hash) {
+    /**
+     * A line's pixels, compared whole: a {@link Capture} is compared by identity. A stored key owns its
+     * pixels ({@link #owning}); a looked-up one views the pane in place, so a known line is never copied.
+     * The hash is that of the line's pixels: a line comes from {@link #in} or {@link #owning}, never from
+     * a hand-written hash.
+     */
+    private record Line(Capture source, int left, int top, int width, int height, int hash) {
 
-        Line(Capture capture) {
-            this(capture.width(), capture.pixels(), Arrays.hashCode(capture.pixels()));
+        /** The line between these frame coordinates of the region — right and bottom exclusive. */
+        static Line in(Region box, int left, int top, int right, int bottom) {
+            final var inLeft = left - box.left();
+            final var inTop = top - box.top();
+            final var width = right - left;
+            final var height = bottom - top;
+            final var source = box.pixels();
+            if (inLeft < 0 || inTop < 0 || width <= 0 || height <= 0
+                    || inLeft + width > source.width() || inTop + height > source.height()) {
+                throw new IndexOutOfBoundsException(
+                        "[" + left + ", " + top + ", " + right + ", " + bottom + ") is not inside the region read");
+            }
+            var hash = 1;
+            for (var y = 0; y < height; y++) {
+                final var from = (inTop + y) * source.width() + inLeft;
+                for (var x = 0; x < width; x++) {
+                    hash = 31 * hash + source.pixels()[from + x];
+                }
+            }
+            return new Line(source, inLeft, inTop, width, height, hash);
+        }
+
+        /** The line's own pixels, copied out of the pane. */
+        Capture cut() {
+            return source.crop(left, top, left + width, top + height);
+        }
+
+        /** This line, kept as the {@code pixels} {@link #cut} made of it. */
+        Line owning(Capture pixels) {
+            return new Line(pixels, 0, 0, width, height, hash);
+        }
+
+        private int rowStart(int y) {
+            return (top + y) * source.width() + left;
         }
 
         boolean isBlank(int background) {
-            for (final var pixel : pixels) {
-                if (pixel != background) {
-                    return false;
+            for (var y = 0; y < height; y++) {
+                final var from = rowStart(y);
+                for (var x = 0; x < width; x++) {
+                    if (source.pixels()[from + x] != background) {
+                        return false;
+                    }
                 }
             }
             return true;
@@ -174,8 +215,18 @@ public final class ChatLog {
 
         @Override
         public boolean equals(Object other) {
-            return other instanceof Line line && line.width == width && line.hash == hash
-                    && Arrays.equals(line.pixels, pixels);
+            if (!(other instanceof Line line) || line.width != width || line.height != height || line.hash != hash) {
+                return false;
+            }
+            for (var y = 0; y < height; y++) {
+                final var from = rowStart(y);
+                final var otherFrom = line.rowStart(y);
+                if (!Arrays.equals(source.pixels(), from, from + width,
+                        line.source.pixels(), otherFrom, otherFrom + width)) {
+                    return false;
+                }
+            }
+            return true;
         }
 
         @Override

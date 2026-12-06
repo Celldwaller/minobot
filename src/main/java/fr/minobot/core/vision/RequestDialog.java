@@ -5,6 +5,7 @@ import fr.minobot.win32.Frame;
 import fr.minobot.win32.TextReader;
 
 import java.util.Optional;
+import java.util.function.Consumer;
 
 /**
  * Reads, off a capture of a character's window, the request waiting there for a yes or a no.
@@ -62,23 +63,33 @@ public final class RequestDialog {
         final var stage = GameStage.of(frame);
         return titleRow(frame, stage)
                 .filter(title -> all(title, stage, TITLE_POINTS, TITLE_BAR))
-                .flatMap(_ -> Region.of(frame,
-                        stage.x(BODY_LEFT), stage.y(BODY_TOP), stage.x(BODY_RIGHT) + 1, stage.y(BODY_BOTTOM) + 1))
+                .flatMap(_ -> question(frame, stage));
+    }
+
+    /**
+     * Tells what one look found: {@code cleared} when the frame surely shows no box — its title row was
+     * read, and no title bar is on it — and {@code asked} when a request is up. A frame whose title row cannot
+     * be read, or a box whose question cannot, calls neither — told as no box, a box still up would be asked
+     * again at its next sighting.
+     */
+    public void read(Frame frame, Runnable cleared, Consumer<Request> asked) {
+        final var stage = GameStage.of(frame);
+        titleRow(frame, stage).ifPresent(title -> {
+            if (all(title, stage, TITLE_POINTS, TITLE_BAR)) {
+                question(frame, stage).ifPresent(asked);
+            } else {
+                cleared.run();
+            }
+        });
+    }
+
+    private Optional<Request> question(Frame frame, GameStage stage) {
+        return Region.of(frame, stage.x(BODY_LEFT), stage.y(BODY_TOP), stage.x(BODY_RIGHT) + 1, stage.y(BODY_BOTTOM) + 1)
                 .filter(body -> all(body, stage, BODY_POINTS, BODY_BEIGE))
                 .map(body -> body.crop(stage.x(QUESTION_LEFT), stage.y(QUESTION_TOP),
                         stage.x(QUESTION_RIGHT), stage.y(QUESTION_BOTTOM)))
                 .flatMap(question -> reader.read(question.padded(MARGIN, BODY_BEIGE)))
                 .flatMap(Request::in);
-    }
-
-    /**
-     * Whether the frame surely shows no box: its title row was read, and no title bar is on it. A frame
-     * that cannot be read, or a box whose question cannot, says nothing — taken for "no box", a box still
-     * up would be asked again at its next sighting.
-     */
-    public boolean noBox(Frame frame) {
-        final var stage = GameStage.of(frame);
-        return titleRow(frame, stage).filter(title -> !all(title, stage, TITLE_POINTS, TITLE_BAR)).isPresent();
     }
 
     private static Optional<Region> titleRow(Frame frame, GameStage stage) {

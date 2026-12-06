@@ -8,8 +8,8 @@ import java.util.Optional;
 /**
  * The one part of a frame a reader looks at, copied out once and read in the frame's own coordinates.
  *
- * <p>Once, because a frame's region may be a copy off the GPU: a reader takes the smallest rectangle that
- * holds everything it checks and reads, and checks and reads within it.
+ * <p>Once, because a frame's region may be a copy off the GPU: a reader takes the smallest rectangles that
+ * hold everything it checks and reads, and checks and reads within them.
  */
 record Region(Capture pixels, int left, int top) {
 

@@ -2,8 +2,12 @@ package fr.minobot.core.vision;
 
 import fr.minobot.core.domain.Request;
 import fr.minobot.win32.FakeTextReader;
+import fr.minobot.win32.Frame;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.List;
 
 import static fr.minobot.core.vision.BannerCaptures.BEIGE;
 import static fr.minobot.core.vision.BannerCaptures.INK;
@@ -106,14 +110,98 @@ class RequestDialogTest {
         assertThat(new RequestDialog(reader).request(requestBox())).isEmpty();
     }
 
+    /** What one look told: how many times no box was said, and the requests asked. */
+    private static final class Told {
+        int cleared;
+        final List<Request> asked = new ArrayList<>();
+
+        Told readingOff(RequestDialog dialog, Frame frame) {
+            dialog.read(frame, () -> cleared++, asked::add);
+            return this;
+        }
+
+        /** Of a frame read without its title bar: no box, and nothing asked. */
+        void saidNoBox(String of) {
+            assertThat(cleared).as("%s: no box said", of).isEqualTo(1);
+            assertThat(asked).as("%s: asked", of).isEmpty();
+        }
+
+        /** Of a frame not sure either way: neither no box, nor anything asked. */
+        void saidNothing(String of) {
+            assertThat(cleared).as("%s: no box said", of).isZero();
+            assertThat(asked).as("%s: asked", of).isEmpty();
+        }
+    }
+
     @Test
     @DisplayName("no box is said only of a frame read without its title bar")
     void saysNoBoxOnlyWhenSure() {
         final var dialog = new RequestDialog(new FakeTextReader().failing());
 
-        assertThat(dialog.noBox(blank(2560, 1369))).isTrue();
-        assertThat(dialog.noBox(requestBox())).as("a box, even unreadable").isFalse();
-        assertThat(dialog.noBox(RecordingFrame.unreadable(blank(2560, 1369)))).as("a frame not had").isFalse();
+        new Told().readingOff(dialog, blank(2560, 1369)).saidNoBox("no box");
+        new Told().readingOff(dialog, requestBox()).saidNothing("a box, even unreadable");
+        new Told().readingOff(dialog, RecordingFrame.unreadable(blank(2560, 1369))).saidNothing("a frame not had");
+        new Told().readingOff(dialog, RecordingFrame.unreadable(requestBox())).saidNothing("a box not had");
+    }
+
+    @Test
+    @DisplayName("with no box up, one row is read and no box is said")
+    void readsARowAndSaysNoBox() {
+        final var frame = RecordingFrame.of(blank(2560, 1369));
+        final var reader = new FakeTextReader().reading("Alpha t'invite à rejoindre son groupe.\nAcceptes-tu ?");
+
+        new Told().readingOff(new RequestDialog(reader), frame).saidNoBox("no box");
+
+        assertThat(frame.regions).singleElement().satisfies(row -> assertThat(row.height()).isEqualTo(1));
+        assertThat(reader.images()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("with a box up, its title row then its body are read, once each, and its request asked")
+    void readsTheRowOnceThenTheBody() {
+        final var frame = RecordingFrame.of(requestBox());
+        final var reader = new FakeTextReader().reading("Alpha t'invite à rejoindre son groupe.\nAcceptes-tu ?");
+
+        final var told = new Told().readingOff(new RequestDialog(reader), frame);
+
+        assertThat(told.asked).containsExactly(new Request(Request.Kind.GROUP_INVITE, "Alpha"));
+        assertThat(told.cleared).isZero();
+        assertThat(frame.regions).hasSize(2);
+        assertThat(frame.regions.getFirst().height()).as("the title row").isEqualTo(1);
+        assertThat(frame.regions.getLast().height()).as("the body").isGreaterThan(1);
+    }
+
+    @Test
+    @DisplayName("a title bar over no beige body is no request, nor a sure absence of one")
+    void saysNothingOfATitleBarWithoutItsBody() {
+        final var capture = requestBox();
+        paint(capture, 862, 412, 1699, 706, 0x000000);
+        final var reader = new FakeTextReader().reading("Alpha t'invite à rejoindre son groupe.\nAcceptes-tu ?");
+
+        new Told().readingOff(new RequestDialog(reader), capture).saidNothing("a title bar without its body");
+
+        assertThat(reader.images()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("a box whose title bar is painted over is no box")
+    void saysNoBoxWithoutTheTitleBar() {
+        final var capture = requestBox();
+        paint(capture, 862, 358, 1699, 412, BEIGE);
+        final var frame = RecordingFrame.of(capture);
+
+        new Told().readingOff(new RequestDialog(new FakeTextReader().reading("anything")), frame)
+                .saidNoBox("a title bar painted over");
+
+        assertThat(frame.regions).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("a box that asks something else is no request, nor a sure absence of one")
+    void saysNothingOfAnotherQuestion() {
+        final var reader = new FakeTextReader().reading("Voulez-vous vraiment quitter ? Acceptes-tu ?");
+
+        new Told().readingOff(new RequestDialog(reader), requestBox()).saidNothing("another question");
     }
 
     @Test
