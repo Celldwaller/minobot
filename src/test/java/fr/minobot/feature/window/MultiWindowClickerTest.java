@@ -259,5 +259,30 @@ class MultiWindowClickerTest {
             assertThat(api.focusedWindows()).containsExactly(2L, 1L);
             assertThat(api.foregroundWindow()).isEqualTo(1);
         }
+
+        @Test
+        @DisplayName("the crowned character is visited last, and is handed the focus back")
+        void returnsToTheMainCharacter() {
+            final var api = desktop().withForeground(1);
+
+            new Features(api, Map.of("main_character", "Bravo")).clicker().resetCharacters();
+
+            // Alphabetical order Alpha (1), Bravo (2), Delta (3); Bravo wears the crown. Every other
+            // character is visited back to front — Delta, then Alpha — and Bravo comes last, so it is the
+            // one on top when the reset ends.
+            assertThat(api.focusedWindows()).containsExactly(3L, 1L, 2L);
+            assertThat(api.foregroundWindow()).isEqualTo(2);
+        }
+
+        @Test
+        @DisplayName("a crowned character who is not on screen leaves the lead to the first of the order")
+        void returnsToTheFirstWhenTheMainIsAway() {
+            final var api = desktop().withForeground(3);
+
+            new Features(api, Map.of("main_character", "Zulu")).clicker().resetCharacters();
+
+            assertThat(api.focusedWindows()).containsExactly(2L, 1L);
+            assertThat(api.foregroundWindow()).isEqualTo(1);
+        }
     }
 }

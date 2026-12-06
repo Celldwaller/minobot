@@ -33,9 +33,8 @@ import java.util.function.LongSupplier;
  * second press in either case opens the menu. A fight's end read while the screens are still looked for is
  * the same fight's.
  *
- * <p>The screen is left open in the window the player reads it in — the main character's, the first of
- * their order, unless it is minimized; then the one on screen. A minimized window shows nothing to look
- * for, and keeps its screen.
+ * <p>The screen is left open in the window the player reads it in — the main character's, unless it is
+ * minimized; then the one on screen. A minimized window shows nothing to look for, and keeps its screen.
  */
 public final class ResultsCloser {
 
@@ -96,7 +95,7 @@ public final class ResultsCloser {
             return;
         }
         final var foreground = api.foregroundWindow();
-        final var kept = windows.orderedWindows().stream().findFirst()
+        final var kept = windows.mainWindow()
                 .filter(main -> !api.isIconic(main.hwnd()))
                 .map(GameWindow::hwnd)
                 .orElse(foreground);

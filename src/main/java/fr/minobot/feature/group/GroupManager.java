@@ -13,6 +13,7 @@ import org.slf4j.LoggerFactory;
 
 import java.awt.event.KeyEvent;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Pattern;
 import java.util.concurrent.CountDownLatch;
@@ -80,7 +81,7 @@ public final class GroupManager {
         return running.get();
     }
 
-    /** Invites every character into the first one's group, then hands the focus back to it. */
+    /** Invites every character into the main character's group, then hands the focus back to it. */
     public void inviteAll() {
         if (!running.compareAndSet(false, true)) {
             log.warn("The group invitation sequence is already running.");
@@ -96,10 +97,10 @@ public final class GroupManager {
                 return;
             }
 
-            final var leader = characters.getFirst();
+            final var leader = windows.mainAmong(characters).orElseThrow();
             log.info("Inviting {} characters into the group of '{}'.", characters.size(), leader.name());
 
-            relay(characters);
+            relay(leaderFirst(characters, leader));
 
             log.info("Returning the focus to '{}'.", leader.name());
             focus.focus(leader.hwnd());
@@ -112,6 +113,14 @@ public final class GroupManager {
             awaited.set(null);
             running.set(false);
         }
+    }
+
+    /** The characters in the order the relay walks them: the leader, then everyone else as they stand. */
+    private static List<GameWindow> leaderFirst(List<GameWindow> characters, GameWindow leader) {
+        final var relayed = new ArrayList<GameWindow>(characters);
+        relayed.remove(leader);
+        relayed.addFirst(leader);
+        return relayed;
     }
 
     /** Each character invites the next one, who accepts and becomes the inviter of the one after. */

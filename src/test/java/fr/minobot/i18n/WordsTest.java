@@ -90,6 +90,13 @@ class WordsTest {
     }
 
     @Test
+    @DisplayName("the team's hint tells the player a crown click sets the main character, in every language")
+    void hintsAtTheCrown() {
+        assertThat(ENGLISH.get("team.hint")).containsIgnoringCase("crown");
+        assertThat(FRENCH.get("team.hint")).containsIgnoringCase("couronne");
+    }
+
+    @Test
     @DisplayName("a key that is its own word has no phrase, so it is drawn as written")
     void leavesOrdinaryKeysAlone() {
         assertThat(FRENCH.find("key.f8")).isEmpty();

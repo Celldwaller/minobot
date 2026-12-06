@@ -13,6 +13,7 @@ import fr.minobot.win32.WindowApi;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -180,18 +181,21 @@ public final class MultiWindowClicker {
         // The sequence walks the whole desktop: a toast focusing a character halfway through would
         // leave the player somewhere other than where they were playing.
         try (final var _ = focus.takeOver()) {
-            // Visited back to front, so the leader is reached last and is already on top by the time the
-            // explicit restore below runs. This reverses the list itself rather than asking for the
-            // reversed order: that sorts by rank, and characters absent from the character order all share
-            // one rank — so on a default config it would hand back the same order, and the "leader" would
-            // be whichever character sorted last alphabetically.
-            for (final var character : characters.reversed()) {
+            // Visited back to front with the main character last, so the leader is reached last and is
+            // already on top by the time the explicit restore below runs. This reverses the list itself
+            // rather than asking for the reversed order: that sorts by rank, and characters absent from the
+            // character order all share one rank — so on a default config it would hand back the same
+            // order, and the "leader" would be whichever character sorted last alphabetically.
+            final var leader = windows.mainAmong(characters).orElseThrow();
+            final var visits = new ArrayList<>(characters.reversed());
+            visits.remove(leader);
+            visits.add(leader);
+            for (final var character : visits) {
                 if (!bringUp(character)) {
                     return;
                 }
             }
 
-            final var leader = characters.getFirst();
             log.debug("Returning the focus to '{}'.", leader.name());
             focus.focus(leader.hwnd());
         }

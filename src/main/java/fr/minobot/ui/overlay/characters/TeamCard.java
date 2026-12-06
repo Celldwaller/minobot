@@ -54,7 +54,7 @@ public final class TeamCard {
         card.add(new SectionHeader(scale, words.get("team.title"), online(content), null));
         card.add(characters.build(scale, words, innerWidth));
         card.add(Box.createVerticalStrut(scale.px(Metrics.GAP + 2)));
-        card.add(new Hint(scale, words.get("team.hint")));
+        Hint.wrapped(scale, words.get("team.hint"), innerWidth).forEach(card::add);
         return card;
     }
 

@@ -71,9 +71,9 @@ public final class WindowReorder {
             Thread.sleep(TASKBAR_SETTLE_MILLIS);
             bringThemBackInOrder(characters);
 
-            final var leader = characters.getFirst();
+            final var leader = windows.mainAmong(characters).orElseThrow();
             if (api.isWindow(leader.hwnd())) {
-                log.info("Handing the screen to the first character: '{}'.", leader.name());
+                log.info("Handing the screen to the main character: '{}'.", leader.name());
                 focus.focus(leader.hwnd());
             }
 

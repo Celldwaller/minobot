@@ -27,13 +27,14 @@ class OverlayStateTest {
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
     @Test
-    @DisplayName("it saves the characters and the eight keybinds, and nothing else")
+    @DisplayName("it saves the characters, the main character and the eight keybinds, and nothing else")
     void savesOnlyThePersistedSubset(@TempDir Path dir) throws IOException {
         Path overlayPath = dir.resolve("overlay.json");
         Config config = TestConfigs.with(Map.of(
                 "characters", List.of(
                         Map.of("name", "Bravo", "class", "IOP", "sex", "FEMALE"),
                         Map.of("name", "Alpha")),
+                "main_character", "Alpha",
                 "group_invite_hotkey", "F7",
                 // Deliberately session-only — these must not reach the file.
                 "overlay_scale", 2.0,
@@ -47,7 +48,7 @@ class OverlayStateTest {
         written.fieldNames().forEachRemaining(keys::add);
 
         assertThat(keys).containsExactlyInAnyOrder(
-                "characters",
+                "characters", "main_character",
                 "multiclick_hotkey", "reset_windows_hotkey", "group_invite_hotkey",
                 "window_cycle_next_hotkey", "window_cycle_prev_hotkey", "window_reorder_hotkey",
                 "overlay_hotkey", "auto_pass_turn_hotkey");
@@ -87,6 +88,24 @@ class OverlayStateTest {
 
         assertThat(reloaded.characterOrder()).containsExactly("Bravo", "Alpha");
         assertThat(reloaded.groupInviteHotkey()).isEqualTo("F7");
+    }
+
+    @Test
+    @DisplayName("the crowned character survives a restart")
+    void roundTripsTheMainCharacter(@TempDir Path dir) {
+        Path configPath = dir.resolve("config.json");
+        Path overlayPath = dir.resolve("overlay.json");
+        Config edited = TestConfigs.with(Map.of(
+                "characters", TestConfigs.characters("Alpha", "Bravo"),
+                "main_character", "Bravo"));
+
+        OverlayState.save(overlayPath, edited);
+        Config reloaded = ConfigLoader.load(configPath, overlayPath);
+
+        assertThat(reloaded.mainCharacter()).isEqualTo("Bravo");
+        assertThat(reloaded.characterOrder())
+                .as("crowning is not reordering: the order comes back as it was saved")
+                .containsExactly("Alpha", "Bravo");
     }
 
     @Test

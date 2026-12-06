@@ -60,6 +60,35 @@ class WindowReorderTest {
     }
 
     @Test
+    @DisplayName("the taskbar follows the cycle order, and the crowned character ends up focused")
+    void focusesTheMainCharacter() {
+        final var api = desktop();
+
+        new Features(api, Map.of(
+                "characters", TestConfigs.characters("Delta", "Bravo", "Alpha"),
+                "main_character", "Bravo"))
+                .reorder().reorderTaskbar();
+
+        assertThat(api.shownWindows())
+                .as("crowning is not reordering: the buttons still come back in the cycle order")
+                .containsExactly(3L, 2L, 1L);
+        assertThat(api.foregroundWindow()).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("a crowned character who is not on screen leaves the focus to the first of the order")
+    void focusesTheFirstWhenTheMainIsAway() {
+        final var api = desktop();
+
+        new Features(api, Map.of(
+                "characters", TestConfigs.characters("Delta", "Bravo", "Alpha"),
+                "main_character", "Zulu"))
+                .reorder().reorderTaskbar();
+
+        assertThat(api.foregroundWindow()).isEqualTo(3);
+    }
+
+    @Test
     @DisplayName("a minimized window is restored on the way, not left out of the taskbar")
     void restoresTheMinimizedWindows() {
         final var api = desktop().minimize(2);

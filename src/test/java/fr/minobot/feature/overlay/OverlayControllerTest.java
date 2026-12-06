@@ -34,6 +34,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
@@ -720,6 +721,256 @@ class OverlayControllerTest {
 
             assertThat(saved("(logging in…)")).isEmpty();
             assertThat(shownNames()).contains("(logging in…)");
+        }
+    }
+
+    @Nested
+    @DisplayName("the main character")
+    class Crowning {
+
+        private static final String GAME_EXE = "C:\\Users\\me\\AppData\\Local\\Ankama\\Retro\\Dofus Retro.exe";
+
+        /** The names the panel last drew a crown on — the main character, and no one else. */
+        private List<String> crowned() {
+            return view.content().orElseThrow().characters().stream()
+                    .filter(CharacterEntry::main)
+                    .map(entry -> entry.character().name())
+                    .toList();
+        }
+
+        /** The roster is polled every two seconds; this is room for a turn of it, and no more. */
+        private void settle() throws InterruptedException {
+            Thread.sleep(2_500);
+        }
+
+        @Test
+        @DisplayName("the crowned character wears the crown, and nobody else does")
+        void crownsTheChosenCharacter() {
+            api.withForeground(1);
+            settings.update(config -> config.withMainCharacter("Bravo"));
+
+            controller().toggle();
+
+            assertThat(crowned()).containsExactly("Bravo");
+        }
+
+        @Test
+        @DisplayName("with none chosen, the first character of the order wears it")
+        void crownsTheFirstOfTheOrderByDefault() {
+            api.withForeground(1);
+
+            controller().toggle();
+
+            assertThat(crowned()).containsExactly("Alpha");
+        }
+
+        @Test
+        @DisplayName("a crowned character who is not on screen is greyed out without it; the first connected wears it")
+        void movesTheCrownWhileTheChosenCharacterIsAway() {
+            api.withForeground(1);
+            settings.update(config -> config
+                    .withCharacterClass("Delta", DofusClass.IOP) // pinned, offline
+                    .withMainCharacter("Delta"));
+
+            controller().toggle();
+
+            assertThat(shownEntry("Delta").orElseThrow().main()).isFalse();
+            assertThat(crowned()).containsExactly("Alpha");
+            assertThat(settings.get().mainCharacter())
+                    .as("the choice is kept for when Delta comes back")
+                    .isEqualTo("Delta");
+        }
+
+        @Test
+        @DisplayName("neither a disconnected row nor a login screen ever wears the crown")
+        void neverCrownsADisconnectedRowOrALoginScreen() {
+            api.withForeground(1)
+                    .withWindow(10, "Dofus Retro v1.48.18")
+                    .runningAs(10, GAME_EXE);
+            settings.update(config -> config.withCharacterClass("Delta", DofusClass.IOP));
+
+            controller().toggle();
+
+            assertThat(shownEntry("Delta").orElseThrow().main()).isFalse();
+            assertThat(shownEntry("(logging in…)").orElseThrow().main()).isFalse();
+            assertThat(crowned()).containsExactly("Alpha");
+        }
+
+        @Test
+        @DisplayName("with no character loaded, nobody wears the crown — not even the login screen")
+        void crownsNobodyWithoutALoadedCharacter() {
+            api.close(1).close(2).close(3)
+                    .withWindow(10, "Dofus Retro v1.48.18")
+                    .runningAs(10, GAME_EXE)
+                    .withForeground(10);
+            settings.update(config -> config.withCharacterClass("Delta", DofusClass.IOP));
+
+            controller().toggle();
+
+            assertThat(shownNames()).as("the premise").containsExactly("Delta", "(logging in…)");
+            assertThat(crowned()).isEmpty();
+        }
+
+        @Test
+        @DisplayName("crowning a character lands in the live configuration, and the panel redraws with the crown moved")
+        void crownsACharacter() {
+            api.withForeground(1);
+            final var controller = controller();
+            controller.toggle();
+            final var drawn = view.timesDrawn();
+
+            controller.makeMain("Bravo");
+
+            assertThat(settings.get().mainCharacter()).isEqualTo("Bravo");
+            assertThat(view.timesDrawn()).as("the view is told at once").isEqualTo(drawn + 1);
+            assertThat(crowned()).containsExactly("Bravo");
+        }
+
+        @Test
+        @DisplayName("crowning with the panel down is still kept, and draws nothing")
+        void crownsWithThePanelDown() {
+            controller().makeMain("Bravo");
+
+            assertThat(settings.get().mainCharacter()).isEqualTo("Bravo");
+            assertThat(view.timesDrawn()).isZero();
+        }
+
+        @Test
+        @DisplayName("the login placeholder and a blank name are never crowned")
+        void refusesToCrownTheLoginPlaceholderOrNobody() {
+            api.withForeground(1);
+            settings.update(config -> config.withMainCharacter("Bravo"));
+            final var controller = controller();
+            controller.toggle();
+            final var drawn = view.timesDrawn();
+
+            controller.makeMain("(logging in…)");
+            controller.makeMain("");
+
+            assertThat(settings.get().mainCharacter()).isEqualTo("Bravo");
+            assertThat(view.timesDrawn()).as("nothing changed, so nothing is redrawn").isEqualTo(drawn);
+        }
+
+        @Test
+        @DisplayName("clicking the crown of the first character, main only for want of a choice, makes the choice")
+        void crowningTheFallbackMainKeepsIt() {
+            api.withForeground(1);
+            final var controller = controller();
+            controller.toggle();
+            assertThat(crowned()).as("the premise: nothing chosen, Alpha leads").containsExactly("Alpha");
+
+            controller.makeMain("Alpha");
+
+            assertThat(settings.get().mainCharacter())
+                    .as("the player said it is Alpha: a reorder must no longer move the crown")
+                    .isEqualTo("Alpha");
+        }
+
+        @Test
+        @DisplayName("clicking the crown the chosen character's absence handed on makes that character the choice")
+        void crowningTheStandInReplacesAnAbsentChoice() {
+            api.withForeground(1);
+            settings.update(config -> config.withMainCharacter("Delta")); // chosen, offline
+            final var controller = controller();
+            controller.toggle();
+            assertThat(crowned()).as("the premise: Delta is away, Alpha stands in").containsExactly("Alpha");
+
+            controller.makeMain("Alpha");
+
+            assertThat(settings.get().mainCharacter()).isEqualTo("Alpha");
+            assertThat(crowned()).containsExactly("Alpha");
+        }
+
+        @Test
+        @DisplayName("crowning the character already chosen changes nothing, whatever the case, and draws nothing")
+        void crowningTheChosenCharacterAgainIsANoOp() {
+            api.withForeground(1);
+            settings.update(config -> config.withMainCharacter("Bravo"));
+            final var controller = controller();
+            controller.toggle();
+            final var drawn = view.timesDrawn();
+            final var changes = new AtomicInteger();
+            settings.onChange(_ -> changes.incrementAndGet());
+
+            controller.makeMain("Bravo");
+            controller.makeMain("bRAVO");
+
+            assertThat(settings.get().mainCharacter()).isEqualTo("Bravo");
+            assertThat(changes).as("nothing to save: overlay.json is not rewritten").hasValue(0);
+            assertThat(view.timesDrawn()).as("nothing changed, so nothing is redrawn").isEqualTo(drawn);
+        }
+
+        @Test
+        @DisplayName("a crown saved in another case still lands on its character's row")
+        void crownsTheRowWhateverTheCaseItWasSavedIn() {
+            api.withForeground(1);
+            settings.update(config -> config.withMainCharacter("bravo"));
+
+            controller().toggle();
+
+            assertThat(crowned()).containsExactly("Bravo");
+        }
+
+        @Test
+        @DisplayName("a drag & drop moves the rows, never the crown")
+        void reorderingKeepsTheCrown() {
+            api.withForeground(1);
+            settings.update(config -> config.withMainCharacter("Bravo"));
+            final var controller = controller();
+            controller.toggle();
+
+            controller.reorder(List.of("Charlie", "Alpha", "Bravo"));
+
+            assertThat(settings.get().mainCharacter()).isEqualTo("Bravo");
+            assertThat(crowned()).containsExactly("Bravo");
+        }
+
+        @Test
+        @DisplayName("crowning moves the crown, never the rows")
+        void crowningKeepsTheOrder() {
+            api.withForeground(1);
+            settings.update(config -> config.withCharacterOrder(List.of("Charlie", "Alpha", "Bravo")));
+            final var controller = controller();
+            controller.toggle();
+
+            controller.makeMain("Bravo");
+
+            assertThat(settings.get().characterOrder()).containsExactly("Charlie", "Alpha", "Bravo");
+            assertThat(shownNames()).containsExactly("Charlie", "Alpha", "Bravo");
+            assertThat(crowned()).containsExactly("Bravo");
+        }
+
+        @Test
+        @DisplayName("forgetting the crowned character takes the crown off them for good")
+        void forgettingTheMainUncrownsIt() {
+            api.withForeground(1);
+            settings.update(config -> config
+                    .withCharacterClass("Delta", DofusClass.IOP) // pinned, offline
+                    .withMainCharacter("Delta"));
+            final var controller = controller();
+            controller.toggle();
+
+            controller.forget("Delta");
+
+            assertThat(settings.get().mainCharacter()).isEmpty();
+            assertThat(crowned()).containsExactly("Alpha");
+        }
+
+        @Test
+        @DisplayName("the crown follows the crowned character in and out, with nothing pressed")
+        void followsTheCrownedCharacterInAndOut() throws InterruptedException {
+            api.withForeground(1);
+            settings.update(config -> config.withMainCharacter("Delta"));
+            controller().toggle();
+            assertThat(crowned()).as("Delta is away: Alpha leads").containsExactly("Alpha");
+
+            api.withWindow(4, "Delta - Dofus Retro");
+            settle();
+            assertThat(crowned()).as("Delta has logged in, and takes the crown back").containsExactly("Delta");
+
+            api.close(4);
+            settle();
+            assertThat(crowned()).as("Delta has gone again").containsExactly("Alpha");
         }
     }
 

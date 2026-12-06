@@ -48,6 +48,9 @@ import java.util.Optional;
  * configured character does not vanish the moment its window closes. An unpinned character is a bare name
  * and appears only while its window is open. A character with no class has none pinned yet, and the panel
  * offers to give it one; one with no sex is drawn as male.
+ *
+ * <p>Exactly one connected character wears the crown ({@link CharacterEntry#main()}), unless none has a
+ * name yet; the others connected show it faintly, as the place to click to move it.
  */
 public record OverlayContent(List<CharacterEntry> characters, Map<Feature, String> hotkeys, double scale,
                              boolean autoPassTurn, boolean autoAcceptTrade,

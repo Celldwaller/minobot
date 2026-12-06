@@ -40,6 +40,14 @@ public record Config(
          */
         @JsonProperty("characters") List<Character> characters,
 
+        /**
+         * The name of the character crowned on the overlay, whose window the main-character features
+         * (the fight log, the group invitation, the end-of-fight screen) work from. Blank means none was
+         * chosen: the main is then the first connected character of the order. A name whose window is not
+         * open is kept but stands aside — the main is again the first connected one until it returns.
+         */
+        @JsonProperty("main_character") String mainCharacter,
+
         @JsonProperty("window_cycle_next_hotkey") String windowCycleNextHotkey,
         @JsonProperty("window_cycle_prev_hotkey") String windowCyclePrevHotkey,
         @JsonProperty("window_reorder_hotkey") String windowReorderHotkey,
@@ -112,6 +120,7 @@ public record Config(
                 // No character is known until a window is detected, and none has a class or a sex until
                 // the player pins one on the overlay.
                 List.of(),
+                "",
                 "x2",
                 "shift+x2",
                 "F9",
@@ -139,6 +148,7 @@ public record Config(
     public Config {
         multiclickExclude = copyOrEmpty(multiclickExclude);
         characters = copyOrEmpty(characters);
+        mainCharacter = mainCharacter == null ? "" : mainCharacter;
         overlayScale = Math.clamp(overlayScale, MIN_OVERLAY_SCALE, MAX_OVERLAY_SCALE);
         language = language == null ? Language.FR : language;
     }
@@ -164,6 +174,7 @@ public record Config(
                 hotkeyOf(Feature.RESET_WINDOWS, feature, combination),
                 hotkeyOf(Feature.GROUP_INVITE, feature, combination),
                 characters,
+                mainCharacter,
                 hotkeyOf(Feature.WINDOW_CYCLE_NEXT, feature, combination),
                 hotkeyOf(Feature.WINDOW_CYCLE_PREV, feature, combination),
                 hotkeyOf(Feature.WINDOW_REORDER, feature, combination),
@@ -206,11 +217,19 @@ public record Config(
         return withCharacters(reordered);
     }
 
+    /** The same configuration with another character crowned — how the overlay's crown click lands. */
+    public Config withMainCharacter(String name) {
+        return new Config(
+                logLevel, multiclickHotkey, multiclickExclude, resetWindowsHotkey, groupInviteHotkey,
+                characters, name, windowCycleNextHotkey, windowCyclePrevHotkey, windowReorderHotkey,
+                overlayHotkey, autoPassTurnHotkey, overlayScale, autoPassTurn, autoAcceptTrade, econome, spellSetup, language);
+    }
+
     /** The same configuration with a different set of characters left out of the multi-click. */
     public Config withMulticlickExclude(List<String> excluded) {
         return new Config(
                 logLevel, multiclickHotkey, excluded, resetWindowsHotkey, groupInviteHotkey,
-                characters, windowCycleNextHotkey, windowCyclePrevHotkey, windowReorderHotkey,
+                characters, mainCharacter, windowCycleNextHotkey, windowCyclePrevHotkey, windowReorderHotkey,
                 overlayHotkey, autoPassTurnHotkey, overlayScale, autoPassTurn, autoAcceptTrade, econome, spellSetup, language);
     }
 
@@ -218,7 +237,7 @@ public record Config(
     public Config withOverlayScale(double scale) {
         return new Config(
                 logLevel, multiclickHotkey, multiclickExclude, resetWindowsHotkey, groupInviteHotkey,
-                characters, windowCycleNextHotkey, windowCyclePrevHotkey, windowReorderHotkey,
+                characters, mainCharacter, windowCycleNextHotkey, windowCyclePrevHotkey, windowReorderHotkey,
                 overlayHotkey, autoPassTurnHotkey, scale, autoPassTurn, autoAcceptTrade, econome, spellSetup, language);
     }
 
@@ -226,7 +245,7 @@ public record Config(
     public Config withAutoPassTurn(boolean enabled) {
         return new Config(
                 logLevel, multiclickHotkey, multiclickExclude, resetWindowsHotkey, groupInviteHotkey,
-                characters, windowCycleNextHotkey, windowCyclePrevHotkey, windowReorderHotkey,
+                characters, mainCharacter, windowCycleNextHotkey, windowCyclePrevHotkey, windowReorderHotkey,
                 overlayHotkey, autoPassTurnHotkey, overlayScale, enabled, autoAcceptTrade, econome, spellSetup, language);
     }
 
@@ -234,7 +253,7 @@ public record Config(
     public Config withAutoAcceptTrade(boolean enabled) {
         return new Config(
                 logLevel, multiclickHotkey, multiclickExclude, resetWindowsHotkey, groupInviteHotkey,
-                characters, windowCycleNextHotkey, windowCyclePrevHotkey, windowReorderHotkey,
+                characters, mainCharacter, windowCycleNextHotkey, windowCyclePrevHotkey, windowReorderHotkey,
                 overlayHotkey, autoPassTurnHotkey, overlayScale, autoPassTurn, enabled, econome, spellSetup, language);
     }
 
@@ -242,7 +261,7 @@ public record Config(
     public Config withEconome(boolean enabled) {
         return new Config(
                 logLevel, multiclickHotkey, multiclickExclude, resetWindowsHotkey, groupInviteHotkey,
-                characters, windowCycleNextHotkey, windowCyclePrevHotkey, windowReorderHotkey,
+                characters, mainCharacter, windowCycleNextHotkey, windowCyclePrevHotkey, windowReorderHotkey,
                 overlayHotkey, autoPassTurnHotkey, overlayScale, autoPassTurn, autoAcceptTrade, enabled, spellSetup, language);
     }
 
@@ -250,7 +269,7 @@ public record Config(
     public Config withSpellSetup(boolean enabled) {
         return new Config(
                 logLevel, multiclickHotkey, multiclickExclude, resetWindowsHotkey, groupInviteHotkey,
-                characters, windowCycleNextHotkey, windowCyclePrevHotkey, windowReorderHotkey,
+                characters, mainCharacter, windowCycleNextHotkey, windowCyclePrevHotkey, windowReorderHotkey,
                 overlayHotkey, autoPassTurnHotkey, overlayScale, autoPassTurn, autoAcceptTrade, econome, enabled, language);
     }
 
@@ -258,7 +277,7 @@ public record Config(
     public Config withLanguage(Language chosen) {
         return new Config(
                 logLevel, multiclickHotkey, multiclickExclude, resetWindowsHotkey, groupInviteHotkey,
-                characters, windowCycleNextHotkey, windowCyclePrevHotkey, windowReorderHotkey,
+                characters, mainCharacter, windowCycleNextHotkey, windowCyclePrevHotkey, windowReorderHotkey,
                 overlayHotkey, autoPassTurnHotkey, overlayScale, autoPassTurn, autoAcceptTrade, econome, spellSetup,
                 chosen);
     }
@@ -278,13 +297,14 @@ public record Config(
 
     /**
      * The same configuration without a character — how the overlay's forget cross lands. Its class and
-     * sex go with it: the whole {@link Character} leaves the list. A name that is not in the list leaves
-     * the list unchanged.
+     * sex go with it: the whole {@link Character} leaves the list, and the crown with it if it was the
+     * main. A name that is not in the list leaves the list unchanged.
      */
     public Config withoutCharacter(String name) {
-        return withCharacters(characters.stream()
+        final var kept = withCharacters(characters.stream()
                 .filter(character -> !character.name().equals(name))
                 .toList());
+        return mainCharacter.equalsIgnoreCase(name) ? kept.withMainCharacter("") : kept;
     }
 
     /**
@@ -311,7 +331,7 @@ public record Config(
     private Config withCharacters(List<Character> characters) {
         return new Config(
                 logLevel, multiclickHotkey, multiclickExclude, resetWindowsHotkey, groupInviteHotkey,
-                characters, windowCycleNextHotkey, windowCyclePrevHotkey, windowReorderHotkey,
+                characters, mainCharacter, windowCycleNextHotkey, windowCyclePrevHotkey, windowReorderHotkey,
                 overlayHotkey, autoPassTurnHotkey, overlayScale, autoPassTurn, autoAcceptTrade, econome, spellSetup, language);
     }
 

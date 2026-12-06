@@ -13,7 +13,10 @@ import fr.minobot.core.domain.Character;
  * {@code WindowManager}'s snapshot pairs its window list with the instant it was taken.
  *
  * <p>{@code connected} is what the row's status chip reads: green when the window is up, light-grey when
- * it is not — a character the player pinned but is not playing right now.
+ * it is not — a character the player pinned but is not playing right now. {@code main} is what the crown
+ * column reads: the one connected character the main-character features work from — the player's choice
+ * while its window is open, else the first of the order. At most one entry has it, and never a
+ * disconnected one.
  */
-public record CharacterEntry(Character character, boolean connected) {
+public record CharacterEntry(Character character, boolean connected, boolean main) {
 }

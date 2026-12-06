@@ -64,6 +64,51 @@ class GroupManagerTest {
     }
 
     @Test
+    @DisplayName("the crowned character leads: they invite first, the others follow in order, and the focus returns to them")
+    void relaysFromTheMainCharacter() throws InterruptedException {
+        final var api = desktop();
+        final var features = new Features(api, Map.of("main_character", "Bravo"));
+        final var input = features.input();
+        final var groupManager = features.groupManager();
+
+        final var sequence = Thread.ofVirtual().start(groupManager::inviteAll);
+
+        awaitPaste(input, "/invite Alpha");
+        invite(features, "Alpha");
+
+        awaitPaste(input, "/invite Delta");
+        invite(features, "Delta");
+
+        sequence.join();
+
+        assertThat(input.pasted()).containsExactly("/invite Alpha", "/invite Delta");
+        // Bravo's command in Bravo's window, then Alpha's in Alpha's.
+        assertThat(input.pastedInto()).containsExactly(2L, 1L);
+        // Bravo invites, Alpha accepts and invites, Delta accepts, and the focus goes back to Bravo.
+        assertThat(api.focusedWindows()).containsExactly(2L, 1L, 3L, 2L);
+        assertThat(api.foregroundWindow()).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("a crowned character who is not on screen leaves the lead to the first of the order")
+    void relaysFromTheFirstWhenTheMainIsAway() throws InterruptedException {
+        final var api = desktop();
+        final var features = new Features(api, Map.of("main_character", "Zulu"));
+        final var input = features.input();
+        final var groupManager = features.groupManager();
+
+        final var sequence = Thread.ofVirtual().start(groupManager::inviteAll);
+
+        awaitPaste(input, "/invite Bravo");
+        invite(features, "Bravo");
+        awaitPaste(input, "/invite Delta");
+        invite(features, "Delta");
+        sequence.join();
+
+        assertThat(api.focusedWindows()).containsExactly(1L, 2L, 3L, 1L);
+    }
+
+    @Test
     @DisplayName("every command is typed into the window of the character sending it")
     void typesEachCommandIntoItsInviter() throws InterruptedException {
         final var api = desktop();

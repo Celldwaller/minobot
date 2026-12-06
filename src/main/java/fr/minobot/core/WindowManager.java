@@ -286,6 +286,28 @@ public final class WindowManager {
         return cycleOrder.size() + UNRANKED_OFFSET;
     }
 
+    /**
+     * The main character's window among {@code windows}: the one the player crowned when its window is
+     * among them, else the first character of the list. A window at the login screen has no character,
+     * so it is only picked when nothing else is there.
+     */
+    public Optional<GameWindow> mainAmong(List<GameWindow> windows) {
+        // Read at every call, not held: a crown click must be in effect on the next use.
+        final var crowned = settings.get().mainCharacter();
+
+        return windows.stream()
+                .filter(GameWindow::hasCharacterName)
+                .filter(window -> window.name().equalsIgnoreCase(crowned))
+                .findFirst()
+                .or(() -> windows.stream().filter(GameWindow::hasCharacterName).findFirst())
+                .or(() -> windows.stream().findFirst());
+    }
+
+    /** The main character's window among every open game window, in the player's order. */
+    public Optional<GameWindow> mainWindow() {
+        return mainAmong(orderedWindows());
+    }
+
     /** The ordered windows that are not minimized. */
     public List<GameWindow> activeOrderedWindows() {
         return orderedWindows().stream()

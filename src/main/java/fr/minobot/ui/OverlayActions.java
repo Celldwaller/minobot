@@ -55,6 +55,17 @@ public interface OverlayActions {
     void forget(String character);
 
     /**
+     * Crowns a character as the main one — the click on a crown. The choice is persisted like the order,
+     * and a name whose window is not open is kept: the crown moves to the first connected character until
+     * it returns.
+     *
+     * <p>Offered on the panel for every connected character, the one that is main only by fallback
+     * included — that click is what makes the choice stick. Crowning the character already chosen, and the
+     * login placeholder, change nothing.
+     */
+    void makeMain(String character);
+
+    /**
      * Draws the panel bigger or smaller — what the player has just dragged the slider to.
      *
      * <p>A value outside what the slider offers is brought back inside it: the configuration is the one

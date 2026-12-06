@@ -1,5 +1,6 @@
 package fr.minobot.feature.notification;
 
+import fr.minobot.app.TestConfigs;
 import fr.minobot.core.FightLog;
 import fr.minobot.feature.Features;
 import fr.minobot.win32.FakeWindowApi;
@@ -27,6 +28,13 @@ class ResultsCloserTest {
         final var features = new Features(api, Map.of());
         features.settings().update(config -> config.withCharacterOrder(List.of("Bravo", "Alpha", "Charlie")));
         return features;
+    }
+
+    /** Alpha leads the order, Bravo wears the crown, and the player sits on Charlie. */
+    private Features crowned(FakeWindowApi api) {
+        return new Features(api, Map.of(
+                "characters", TestConfigs.characters("Alpha", "Bravo", "Charlie"),
+                "main_character", "Bravo"));
     }
 
     private FakeWindowApi desktop() {
@@ -82,6 +90,45 @@ class ResultsCloserTest {
         assertThat(api.focusedWindows()).isEmpty();
         assertThat(api.foregroundWindow()).isEqualTo(3);
         assertThat(features.activity().recent()).hasSize(2);
+    }
+
+    @Test
+    @DisplayName("the crowned character's screen is the one left open, though another leads the order")
+    void keepsTheCrownedCharacters() {
+        final var api = desktop();
+        final var features = crowned(api);
+        final var closer = features.resultsCloser(fightLog, now::get);
+
+        fightEnds();
+        seenIn(features, closer, "Alpha", "Bravo", "Charlie");
+
+        assertThat(escaped(api)).containsExactly(1L, 3L);
+    }
+
+    @Test
+    @DisplayName("the crowned character minimized, the window on screen keeps its screen instead")
+    void keepsTheForegroundWhenTheCrownedCharacterIsMinimized() {
+        final var api = desktop().minimize(2);
+        final var features = crowned(api);
+        final var closer = features.resultsCloser(fightLog, now::get);
+
+        fightEnds();
+        seenIn(features, closer, "Alpha", "Charlie");
+
+        assertThat(escaped(api)).containsExactly(1L);
+    }
+
+    @Test
+    @DisplayName("the crowned character not on screen, the first of the order keeps its screen")
+    void keepsTheFirstWhenTheCrownedCharacterIsAway() {
+        final var api = desktop().close(2);
+        final var features = crowned(api);
+        final var closer = features.resultsCloser(fightLog, now::get);
+
+        fightEnds();
+        seenIn(features, closer, "Alpha", "Charlie");
+
+        assertThat(escaped(api)).containsExactly(3L);
     }
 
     @Test

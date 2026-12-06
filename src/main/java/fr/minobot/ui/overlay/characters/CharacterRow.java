@@ -11,6 +11,10 @@ import fr.minobot.ui.utils.Fonts;
 import fr.minobot.ui.utils.Metrics;
 import fr.minobot.ui.utils.Scale;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import javax.imageio.ImageIO;
 import javax.swing.DefaultListCellRenderer;
 import javax.swing.JList;
 import java.awt.AlphaComposite;
@@ -18,19 +22,23 @@ import java.awt.BasicStroke;
 import java.awt.Component;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.Image;
+import java.awt.RenderingHints;
 import java.awt.geom.RoundRectangle2D;
+import java.awt.image.BufferedImage;
+import java.io.IOException;
 
 /**
  * A character on a tile of their own, so a row can be picked up by eye before it is by hand: the grip it
- * is dragged by, its rank in the cycle, its class icon, its name, the class it is pinned to, and whether
- * its window is open right now.
+ * is dragged by, its rank in the cycle, its class icon, its name, the class it is pinned to, whether it is
+ * the main character, and whether its window is open right now.
  *
  * <p><strong>A character on screen wears the ember down its left edge; one who is not, does not.</strong>
  * That stripe is the row's whole state, said before anything is read — the fill, the name, the icon and
  * the index all step back a shade with it, so eight rows sort themselves into "playing" and "not" at a
  * glance and the green dot only confirms it.
  *
- * <p>The row is divided into six columns by {@link RowColumns}, the one layout {@link CharacterList} also
+ * <p>The row is divided into seven columns by {@link RowColumns}, the one layout {@link CharacterList} also
  * reads so its click routing lands on the very cells drawn here. This class draws a cell per column; how
  * wide each column is lives in {@code RowColumns}, so the two never disagree on where a cell begins.
  */
@@ -44,6 +52,24 @@ public final class CharacterRow extends DefaultListCellRenderer {
 
     /** The forget cross at the tail of a disconnected one. */
     private static final int FORGET_SIZE = 12;
+
+    private static final Logger log = LoggerFactory.getLogger(CharacterRow.class);
+
+    /** The crown's side, at scale 1: the height of the name's text, a little more. */
+    private static final int CROWN = 14;
+
+    /**
+     * The shipped file is 512 pixels wide, and a bilinear draw straight from there down to fourteen skips
+     * most of it and comes out ragged; it is smoothed down once, to about twice the largest size drawn
+     * (scale 2.0), and drawn bilinearly from here.
+     */
+    private static final int CROWN_SOURCE = 64;
+
+    /** How much of the crown a connected character who is not the main keeps: the place to click, no more. */
+    private static final float GHOST_CROWN = 0.2f;
+
+    /** The crown, or {@code null} when there is no {@code crown.png}: no row then wears one. */
+    private static final BufferedImage CROWN_IMAGE = loadCrown();
 
     /** The vertical breathing room between one row's tile and the next. */
     private static final int INSET = 2;
@@ -68,6 +94,9 @@ public final class CharacterRow extends DefaultListCellRenderer {
     /** Whether their game window is open: the stripe, the shade of everything, and the dot all read it. */
     private boolean connected = true;
 
+    /** Whether they are the main character: the crown is drawn whole instead of faintly. */
+    private boolean main;
+
     public CharacterRow(Scale scale, Words words, ClassIcons classIcons) {
         this.scale = scale;
         this.words = words;
@@ -82,6 +111,7 @@ public final class CharacterRow extends DefaultListCellRenderer {
         final var entry = (CharacterEntry) value;
         character = entry.character();
         connected = entry.connected();
+        main = entry.main();
         // The number is the row's rank read off the panel — 01 at the top — and no more: it is a
         // mirror of the order, not a name, so a drag that reorders the list renumbers it for free. Two
         // digits so eight rows make one column rather than a ragged edge.
@@ -137,6 +167,7 @@ public final class CharacterRow extends DefaultListCellRenderer {
         paintIcon(canvas, columns);
         paintName(canvas, columns, character.name(), columns.nameX, columns.nameWidth);
         paintClass(canvas, columns);
+        paintCrown(canvas, columns);
         paintStatus(canvas, columns);
 
         canvas.dispose();
@@ -220,6 +251,26 @@ public final class CharacterRow extends DefaultListCellRenderer {
     }
 
     /**
+     * The crown: whole on the main character, faint on every other connected one — where a click makes
+     * it the main — and absent from a row that is not on screen, which cannot be.
+     */
+    private void paintCrown(Graphics2D canvas, RowColumns columns) {
+        if (CROWN_IMAGE == null || !connected) {
+            return;
+        }
+
+        final var size = scale.px(CROWN);
+        final var crown = (Graphics2D) canvas.create();
+        crown.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+        if (!main) {
+            crown.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, GHOST_CROWN));
+        }
+        crown.drawImage(CROWN_IMAGE, columns.crownX + (columns.crownWidth - size) / 2,
+                (getHeight() - size) / 2, size, size, null);
+        crown.dispose();
+    }
+
+    /**
      * The tail of the row: a green dot for a character on screen, a forget cross for one who is not.
      *
      * <p>The two never both appear, and that is the point — the cross is offered exactly where it can do
@@ -237,6 +288,31 @@ public final class CharacterRow extends DefaultListCellRenderer {
         final var size = scale.px(FORGET_SIZE);
         Draw.cross(canvas, columns.statusX + (columns.statusWidth - size) / 2,
                 (getHeight() - size) / 2, size, Theme.GHOST, Math.max(1, scale.px(2)));
+    }
+
+    /** Read once, off the classpath like the logo; absent or unreadable, no row wears a crown. */
+    private static BufferedImage loadCrown() {
+        final var resource = CharacterRow.class.getResource("/crown.png");
+        if (resource == null) {
+            log.debug("No /crown.png on the classpath: no character wears a crown.");
+            return null;
+        }
+
+        try {
+            final var full = ImageIO.read(resource);
+            if (full == null) {
+                log.warn("Could not decode the crown /crown.png.");
+                return null;
+            }
+            final var small = new BufferedImage(CROWN_SOURCE, CROWN_SOURCE, BufferedImage.TYPE_INT_ARGB);
+            final var canvas = small.createGraphics();
+            canvas.drawImage(full.getScaledInstance(CROWN_SOURCE, CROWN_SOURCE, Image.SCALE_SMOOTH), 0, 0, null);
+            canvas.dispose();
+            return small;
+        } catch (IOException e) {
+            log.warn("Could not read the crown /crown.png: {}", e.getMessage());
+            return null;
+        }
     }
 
     /** The baseline that centres a line of text in the row, whatever the typeface's own metrics. */

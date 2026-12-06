@@ -125,7 +125,7 @@ public final class MinobotApp {
         final var fightTurns = new FightTurns();
         final var requests = new Requests();
 
-        // What each character cast this fight, read off the fight log in the chat of the first character —
+        // What each character cast this fight, read off the fight log in the chat of the main character —
         // at every look, since a spell that hits five fighters scrolls its line away within the second —
         // and whether the spell bar of the character the player is on is there to be marked.
         final var fightLog = new FightLog();
@@ -144,7 +144,7 @@ public final class MinobotApp {
                 List.of(ScreenReader.turns(new TurnBanner(new RememberingTextReader(reader)), fightTurns)),
                 List.of(ScreenReader.requests(new RequestDialog(new RememberingTextReader(reader)), requests),
                         ScreenReader.resultsScreen(resultsCloser::watching, resultsCloser::seen, resultsCloser::gone)),
-                List.of(new ScreenWatcher.Pinned(characters -> characters.stream().findFirst(),
+                List.of(new ScreenWatcher.Pinned(windowManager::mainAmong,
                                 ScreenReader.fightLog(new ChatLog(reader), fightLog, fightTurns::inFight)),
                         new ScreenWatcher.Pinned(characters -> characters.stream()
                                 .filter(window -> window.hwnd() == api.foregroundWindow()).findFirst(),

@@ -101,6 +101,10 @@ public final class CharacterList {
      * is the only cell that can <em>remove</em> the row under the pointer, and a second click there must
      * not be taken for a double-click on whichever row moved up into its place.
      *
+     * <p>The <strong>crown</strong> cell ends the routing too: a click on a connected row's faint crown
+     * crowns it for good — the main by fallback included — and one on a row that is not on screen does
+     * nothing; neither opens the picker, double-clicked or not.
+     *
      * <p>Everywhere else, a click asks for the picker — on the <strong>class</strong> cell, which says
      * {@code Pick a class} until one is chosen, or <strong>anywhere on the row twice</strong>. The
      * double-click is the way back: once a class is pinned its cell is a quiet grey word, and a player
@@ -129,6 +133,13 @@ public final class CharacterList {
             // which is a state and not a control.
             if (!entry.connected()) {
                 actions.forget(entry.character().name());
+            }
+            return;
+        }
+
+        if (columns.inCrown(x)) {
+            if (entry.connected()) {
+                actions.makeMain(entry.character().name());
             }
             return;
         }

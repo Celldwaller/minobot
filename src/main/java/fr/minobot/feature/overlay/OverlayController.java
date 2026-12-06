@@ -316,6 +316,20 @@ public final class OverlayController implements OverlayActions {
     }
 
     @Override
+    public void makeMain(String character) {
+        // The login placeholder and a blank name are no character to crown; a name already crowned needs
+        // no write and no redraw, whichever way its case was typed.
+        if (character.equals(OverlayContent.LOGGING_IN) || character.isBlank()
+                || character.equalsIgnoreCase(settings.get().mainCharacter())) {
+            return;
+        }
+
+        log.info("'{}' is now the main character.", character);
+        settings.update(config -> config.withMainCharacter(character));
+        redraw();
+    }
+
+    @Override
     public void rescale(double scale) {
         log.info("Overlay scale set to {}%.", Math.round(scale * 100));
         settings.update(config -> config.withOverlayScale(scale));
@@ -446,7 +460,12 @@ public final class OverlayController implements OverlayActions {
         // matched to its live window, and a login screen (which names no character yet) is noted apart.
         final var liveByName = new LinkedHashMap<String, GameWindow>();
         var loginOnScreen = false;
-        for (final var window : windows.orderedWindows()) {
+        final var ordered = windows.orderedWindows();
+        final var mainName = windows.mainAmong(ordered)
+                .filter(GameWindow::hasCharacterName)
+                .map(GameWindow::name)
+                .orElse("");
+        for (final var window : ordered) {
             if (window.hasCharacterName()) {
                 liveByName.put(window.name(), window);
             } else {
@@ -462,10 +481,10 @@ public final class OverlayController implements OverlayActions {
         // configured earns no row of its own — it reappears when its window does.
         for (final var character : config.characters()) {
             if (liveByName.containsKey(character.name())) {
-                entries.add(new CharacterEntry(character, true));
+                entries.add(new CharacterEntry(character, true, character.name().equalsIgnoreCase(mainName)));
                 emitted.add(character.name());
             } else if (character.isPinned()) {
-                entries.add(new CharacterEntry(character, false));
+                entries.add(new CharacterEntry(character, false, false));
                 emitted.add(character.name());
             }
         }
@@ -474,13 +493,13 @@ public final class OverlayController implements OverlayActions {
         // order the cycler ranks them, connected by definition and with nothing pinned to them yet.
         for (final var name : liveByName.keySet()) {
             if (!emitted.contains(name)) {
-                entries.add(new CharacterEntry(new Character(name), true));
+                entries.add(new CharacterEntry(new Character(name), true, name.equalsIgnoreCase(mainName)));
             }
         }
 
         // And last, a window at the login screen: the game, but with no character to give it a name.
         if (loginOnScreen) {
-            entries.add(new CharacterEntry(new Character(OverlayContent.LOGGING_IN), true));
+            entries.add(new CharacterEntry(new Character(OverlayContent.LOGGING_IN), true, false));
         }
 
         return new OverlayContent(entries, hotkeys, config.overlayScale(),

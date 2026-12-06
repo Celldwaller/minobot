@@ -253,4 +253,165 @@ class WindowManagerTest {
             assertThat(manager.windowsOnCurrentMonitor()).isEmpty();
         }
     }
+
+    @Nested
+    @DisplayName("the main character")
+    class MainCharacter {
+
+        private static final String GAME_EXE = "C:\\Games\\Dofus Retro.exe";
+
+        /** Alphabetical for want of a configured order: Alpha (1), Bravo (2), Charlie (3). */
+        private final FakeWindowApi api = new FakeWindowApi()
+                .withWindow(3, "Charlie - Dofus Retro")
+                .withWindow(2, "Bravo - Dofus Retro")
+                .withWindow(1, "Alpha - Dofus Retro");
+
+        @Test
+        @DisplayName("the crowned character's window, wherever it sits in the order")
+        void picksTheCrownedCharacter() {
+            final var manager = new WindowManager(api, settings(Map.of("main_character", "Bravo")));
+
+            assertThat(manager.mainWindow().map(GameWindow::hwnd)).contains(2L);
+        }
+
+        @Test
+        @DisplayName("the crown matches the character's name whatever its case")
+        void matchesTheNameCaseInsensitively() {
+            final var manager = new WindowManager(api, settings(Map.of("main_character", "bRaVo")));
+
+            assertThat(manager.mainWindow().map(GameWindow::hwnd)).contains(2L);
+        }
+
+        @Test
+        @DisplayName("the crown matches a whole name, never a fragment of a title: Tofu is not Tofulette")
+        void matchesTheWholeName() {
+            final var desktop = new FakeWindowApi()
+                    .withWindow(1, "Alpha - Dofus Retro")
+                    .withWindow(2, "Tofulette - Dofus Retro");
+            final var manager = new WindowManager(desktop, settings(Map.of("main_character", "Tofu")));
+
+            assertThat(manager.mainWindow().map(GameWindow::hwnd))
+                    .as("Tofu is not on screen: the first character of the order leads, not Tofulette")
+                    .contains(1L);
+        }
+
+        @Test
+        @DisplayName("with no crown, the first character of the order")
+        void fallsBackToTheFirstOfTheOrder() {
+            final var manager = new WindowManager(api,
+                    settings(Map.of("characters", TestConfigs.characters("Charlie", "Alpha"))));
+
+            assertThat(manager.mainWindow().map(GameWindow::hwnd)).contains(3L);
+        }
+
+        @Test
+        @DisplayName("a crowned character not on screen hands the lead to the first of the order, and keeps the crown")
+        void fallsBackWhileTheCrownedCharacterIsAway() {
+            final var live = settings(Map.of(
+                    "characters", TestConfigs.characters("Charlie", "Alpha", "Bravo"),
+                    "main_character", "Delta"));
+            final var manager = new WindowManager(api, live);
+
+            assertThat(manager.mainWindow().map(GameWindow::hwnd)).contains(3L);
+            assertThat(live.get().mainCharacter())
+                    .as("the choice is the player's, and outlives the window")
+                    .isEqualTo("Delta");
+        }
+
+        @Test
+        @DisplayName("the crowned character takes the lead back as soon as their window is open again")
+        void takesTheLeadBackOnReturn() {
+            final var manager = new WindowManager(api, settings(Map.of("main_character", "Delta")));
+            assertThat(manager.mainWindow().map(GameWindow::hwnd)).contains(1L);
+
+            api.withWindow(4, "Delta - Dofus Retro");
+            manager.refresh();
+
+            assertThat(manager.mainWindow().map(GameWindow::hwnd)).contains(4L);
+        }
+
+        @Test
+        @DisplayName("a window at the login screen never leads while a character is loaded, even sorted first")
+        void skipsTheLoginScreen() {
+            // No order configured: both sort alphabetically, and the login screen's bare game title comes
+            // before Zulu's.
+            final var desktop = new FakeWindowApi()
+                    .withWindow(1, "Dofus Retro v1.48.18")
+                    .runningAs(1, GAME_EXE)
+                    .withWindow(2, "Zulu - Dofus Retro v1.48.18");
+            final var manager = new WindowManager(desktop, settings(Map.of()));
+            assertThat(manager.orderedWindows().getFirst().hwnd()).as("the premise").isEqualTo(1L);
+
+            assertThat(manager.mainWindow().map(GameWindow::hwnd)).contains(2L);
+        }
+
+        @Test
+        @DisplayName("with only login screens on the desktop, the first of them")
+        void fallsBackToALoginScreen() {
+            final var desktop = new FakeWindowApi()
+                    .withWindow(1, "Dofus Retro v1.48.18")
+                    .runningAs(1, GAME_EXE);
+            final var manager = new WindowManager(desktop, settings(Map.of("main_character", "Bravo")));
+
+            assertThat(manager.mainWindow().map(GameWindow::hwnd)).contains(1L);
+        }
+
+        @Test
+        @DisplayName("with no game window at all, nobody")
+        void yieldsNothingOnAnEmptyDesktop() {
+            final var manager = new WindowManager(new FakeWindowApi(), settings(Map.of("main_character", "Bravo")));
+
+            assertThat(manager.mainWindow()).isEmpty();
+        }
+
+        @Nested
+        @DisplayName("among a given list")
+        class AmongAList {
+
+            private final GameWindow charlie = new GameWindow(3, "Charlie - Dofus Retro");
+            private final GameWindow bravo = new GameWindow(2, "Bravo - Dofus Retro");
+            private final GameWindow alpha = new GameWindow(1, "Alpha - Dofus Retro");
+            private final GameWindow login = new GameWindow(9, "Dofus Retro v1.48.18");
+
+            @Test
+            @DisplayName("the crowned character, if the list holds them")
+            void picksTheCrownedCharacter() {
+                final var manager = new WindowManager(api, settings(Map.of("main_character", "Alpha")));
+
+                assertThat(manager.mainAmong(List.of(charlie, bravo, alpha))).contains(alpha);
+            }
+
+            @Test
+            @DisplayName("else the first character of the list as given — not of the configured order")
+            void fallsBackToTheFirstOfTheList() {
+                final var manager = new WindowManager(api, settings(Map.of(
+                        "characters", TestConfigs.characters("Alpha", "Bravo", "Charlie"),
+                        "main_character", "Delta")));
+
+                assertThat(manager.mainAmong(List.of(charlie, bravo, alpha))).contains(charlie);
+            }
+
+            @Test
+            @DisplayName("a login screen first in the list is stepped over for a loaded character")
+            void skipsTheLoginScreen() {
+                final var manager = new WindowManager(api, settings(Map.of()));
+
+                assertThat(manager.mainAmong(List.of(login, bravo))).contains(bravo);
+                assertThat(manager.mainAmong(List.of(login))).contains(login);
+                assertThat(manager.mainAmong(List.of())).isEmpty();
+            }
+
+            @Test
+            @DisplayName("the crown is read live: a new main is in effect at the next question")
+            void followsALiveChangeOfTheCrown() {
+                final var live = settings(Map.of());
+                final var manager = new WindowManager(api, live);
+                assertThat(manager.mainAmong(List.of(charlie, bravo, alpha))).contains(charlie);
+
+                live.update(config -> config.withMainCharacter("Bravo"));
+
+                assertThat(manager.mainAmong(List.of(charlie, bravo, alpha))).contains(bravo);
+            }
+        }
+    }
 }

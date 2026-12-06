@@ -13,9 +13,9 @@ import java.util.LinkedHashSet;
 import java.util.Set;
 
 /**
- * The one part of the overlay's edits that outlives the process: the characters — their order, and the
- * class and sex pinned to each — and the eight keybinds, kept in {@code overlay.json} next to
- * {@code config.json}.
+ * The one part of the overlay's edits that outlives the process: the characters (their order, and the
+ * class and sex pinned to each), the main character and the eight keybinds, kept in {@code overlay.json}
+ * next to {@code config.json}.
  *
  * <p>There are two tiers now. {@code config.json} is the player's <strong>read-only defaults</strong> —
  * generated once, edited by hand, never rewritten by the application. {@code overlay.json} is what the
@@ -39,11 +39,14 @@ public final class OverlayState {
      */
     private static final String CHARACTERS = "characters";
 
+    /** The crowned character's key, the same string as {@link Config}'s {@code @JsonProperty}. */
+    private static final String MAIN_CHARACTER = "main_character";
+
     /**
      * The keys {@code overlay.json} carries: the characters (their order and their pinned class and sex),
-     * and every feature's hotkey. The hotkeys are <em>walked</em> from {@link Feature}, not listed here by
-     * hand — so a feature added to the enum persists its keybind for free, and can never be silently left
-     * out.
+     * the main character, and every feature's hotkey. The hotkeys are <em>walked</em> from {@link Feature},
+     * not listed here by hand — so a feature added to the enum persists its keybind for free, and can
+     * never be silently left out.
      */
     private static final Set<String> PERSISTED_KEYS = persistedKeys();
 
@@ -56,6 +59,7 @@ public final class OverlayState {
     private static Set<String> persistedKeys() {
         final var keys = new LinkedHashSet<String>();
         keys.add(CHARACTERS);
+        keys.add(MAIN_CHARACTER);
         for (final var feature : Feature.values()) {
             keys.add(feature.configKey());
         }

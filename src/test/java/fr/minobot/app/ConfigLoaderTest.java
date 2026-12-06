@@ -125,4 +125,47 @@ class ConfigLoaderTest {
 
         assertThat(config.characterOrder()).containsExactly("Alpha", "Bravo");
     }
+
+    @Test
+    @DisplayName("a config.json with no main_character crowns nobody: the main is the first of the order")
+    void aMissingMainCharacterCrownsNobody(@TempDir Path dir) throws IOException {
+        Path configPath = dir.resolve("config.json");
+        Files.writeString(configPath, """
+                { "characters": [{ "name": "Alpha" }, { "name": "Bravo" }] }
+                """);
+
+        assertThat(ConfigLoader.load(configPath).mainCharacter()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("a main_character written null in config.json crowns nobody, and does not blow up")
+    void aNullMainCharacterCrownsNobody(@TempDir Path dir) throws IOException {
+        Path configPath = dir.resolve("config.json");
+        Files.writeString(configPath, """
+                { "characters": [{ "name": "Alpha" }], "main_character": null }
+                """);
+
+        Config config = ConfigLoader.load(configPath);
+
+        assertThat(config.mainCharacter()).isEmpty();
+        assertThat(config.characterOrder()).as("the rest of the file still loads").containsExactly("Alpha");
+    }
+
+    @Test
+    @DisplayName("overlay.json's main character overrides config.json's")
+    void overlayStateOverridesTheMainCharacter(@TempDir Path dir) throws IOException {
+        Path configPath = dir.resolve("config.json");
+        Path overlayPath = dir.resolve("overlay.json");
+        Files.writeString(configPath, """
+                {
+                  "characters": [{ "name": "Alpha" }, { "name": "Bravo" }],
+                  "main_character": "Alpha"
+                }
+                """);
+        Files.writeString(overlayPath, """
+                { "main_character": "Bravo" }
+                """);
+
+        assertThat(ConfigLoader.load(configPath, overlayPath).mainCharacter()).isEqualTo("Bravo");
+    }
 }
